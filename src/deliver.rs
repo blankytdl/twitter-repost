@@ -21,7 +21,6 @@ use tracing::warn;
 const CAPTION_MAX: usize = 1000;
 /// Follow-up / text-only message chunk (escaped characters). Telegram's hard limit is 4096.
 const TEXT_CHUNK: usize = 3000;
-const EXTRA_POST_TEXT: &str = "mmsdd is gay thief who did not have time for his (friend)chat bot";
 const EXTRA_POST_TEXT_HTML: &str = "mmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot";
 /// Per-image download cap (an album holds up to 10 temp files at once).
 const PHOTO_DL_MAX: u64 = 25 * 1024 * 1024;
@@ -114,7 +113,7 @@ fn post_body_html(text: &str) -> String {
 
 /// Text follow-ups keep the original post escaped and place the fixed line on the final chunk.
 fn post_followups_html(text: &str) -> Vec<String> {
-    let extra_len = EXTRA_POST_TEXT.chars().count() + 2;
+    let extra_len = EXTRA_POST_TEXT_HTML.chars().count() + 2;
     let mut pieces = split_text(text, TEXT_CHUNK.saturating_sub(extra_len));
     if pieces.is_empty() {
         return vec![EXTRA_POST_TEXT_HTML.to_string()];
@@ -450,7 +449,7 @@ mod tests {
             let (cap, follow) = render_media(&p);
             assert!(cap.chars().count() <= 1024, "caption must fit Telegram's limit even with absurd names: {}", cap.chars().count());
             for f in &follow {
-                assert!(esc(f).chars().count() <= TEXT_CHUNK);
+                assert!(f.chars().count() <= TEXT_CHUNK);
             }
             for m in render_text(&p) {
                 assert!(m.chars().count() <= 4096, "text message too long: {}", m.chars().count());
@@ -487,7 +486,7 @@ mod tests {
         let long = "word ".repeat(400);
         let (cap, follow) = render_media(&post(&long));
         assert!(cap.chars().count() <= CAPTION_MAX && !cap.contains("word"));
-        assert!(!follow.is_empty() && follow.iter().all(|f| f.chars().count() <= TEXT_CHUNK + 400));
+        assert!(!follow.is_empty() && follow.iter().all(|f| f.chars().count() <= TEXT_CHUNK));
         assert!(follow.last().unwrap().contains("<s>(friend)</s>chat bot"));
 
         let mut p = post("hi");
