@@ -21,6 +21,7 @@ use tracing::warn;
 const CAPTION_MAX: usize = 1000;
 /// Follow-up / text-only message chunk (escaped characters). Telegram's hard limit is 4096.
 const TEXT_CHUNK: usize = 3000;
+const EXTRA_POST_TEXT: &str = "MMSDD is a gay thief friend betrayal";
 /// Per-image download cap (an album holds up to 10 temp files at once).
 const PHOTO_DL_MAX: u64 = 25 * 1024 * 1024;
 
@@ -100,21 +101,31 @@ fn footer(p: &Post) -> String {
     format!("❤️ {}  |  <a href=\"{}\">Open on X</a>", p.likes, p.url().replace('"', "%22"))
 }
 
+/// Adds the fixed line after the original post text without altering the source text.
+fn post_text_with_extra(text: &str) -> String {
+    let text = text.trim();
+    if text.is_empty() {
+        EXTRA_POST_TEXT.to_string()
+    } else {
+        format!("{text}\n\n{EXTRA_POST_TEXT}")
+    }
+}
+
 /// Caption for a post with media, plus follow-up messages carrying the full text when it won't fit.
 pub fn render_media(p: &Post) -> (String, Vec<String>) {
     let (h, f) = (header(p), footer(p));
-    let text = p.text.trim();
-    let all = if text.is_empty() { format!("{h}\n\n{f}") } else { format!("{h}\n\n{}\n\n{f}", esc(text)) };
+    let text = post_text_with_extra(&p.text);
+    let all = format!("{h}\n\n{}\n\n{f}", esc(&text));
     if all.chars().count() <= CAPTION_MAX {
         return (all, vec![]);
     }
-    (format!("{h}\n\n{f}"), split_text(text, TEXT_CHUNK))
+    (format!("{h}\n\n{f}"), split_text(&text, TEXT_CHUNK))
 }
 
 /// Messages for a text-only post: header on the first, footer on the last.
 pub fn render_text(p: &Post) -> Vec<String> {
     let (h, f) = (header(p), footer(p));
-    let pieces = split_text(&p.text, TEXT_CHUNK);
+    let pieces = split_text(&post_text_with_extra(&p.text), TEXT_CHUNK);
     if pieces.is_empty() {
         return vec![format!("{h}\n\n{f}")];
     }
@@ -457,7 +468,7 @@ mod tests {
     fn caption_fits_or_overflows_to_followups() {
         let (cap, follow) = render_media(&post("short & sweet"));
         assert!(follow.is_empty());
-        assert!(cap.contains("<b>NASA &lt;&amp;&gt;</b> (@nasa)") && cap.contains("short &amp; sweet") && cap.contains("❤️ 12"));
+        assert!(cap.contains("<b>NASA &lt;&amp;&gt;</b> (@nasa)") && cap.contains("short &amp; sweet\n\nMMSDD is a gay thief friend betrayal") && cap.contains("❤️ 12"));
         assert!(cap.ends_with("Open on X</a>"));
 
         let long = "word ".repeat(400);
@@ -479,7 +490,10 @@ mod tests {
         assert!(msgs.iter().all(|m| m.chars().count() <= 4096), "{:?}", msgs.iter().map(|m| m.chars().count()).collect::<Vec<_>>());
         let one = render_text(&post(""));
         assert_eq!(one.len(), 1);
+        assert!(one[0].contains("MMSDD is a gay thief friend betrayal"));
         assert!(one[0].contains("Open on X"));
+        let ordinary = render_text(&post("original post text"));
+        assert!(ordinary[0].contains("original post text\n\nMMSDD is a gay thief friend betrayal"));
     }
 
     #[test]
