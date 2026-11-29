@@ -21,7 +21,7 @@ use tracing::warn;
 const CAPTION_MAX: usize = 1000;
 /// Follow-up / text-only message chunk (escaped characters). Telegram's hard limit is 4096.
 const TEXT_CHUNK: usize = 3000;
-const EXTRA_POST_TEXT_HTML: &str = "mmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot";
+const EXTRA_POST_TEXT_HTML: &str = "mmmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot";
 /// Per-image download cap (an album holds up to 10 temp files at once).
 const PHOTO_DL_MAX: u64 = 25 * 1024 * 1024;
 
@@ -480,7 +480,7 @@ mod tests {
     fn caption_fits_or_overflows_to_followups() {
         let (cap, follow) = render_media(&post("short & sweet"));
         assert!(follow.is_empty());
-        assert!(cap.contains("<b>NASA &lt;&amp;&gt;</b> (@nasa)") && cap.contains("short &amp; sweet\n\nmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot") && cap.contains("❤️ 12"));
+        assert!(cap.contains("<b>NASA &lt;&amp;&gt;</b> (@nasa)") && cap.contains("short &amp; sweet\n\nmmmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot") && cap.contains("❤️ 12"));
         assert!(cap.ends_with("Open on X</a>"));
 
         let long = "word ".repeat(400);
@@ -503,10 +503,10 @@ mod tests {
         assert!(msgs.iter().all(|m| m.chars().count() <= 4096), "{:?}", msgs.iter().map(|m| m.chars().count()).collect::<Vec<_>>());
         let one = render_text(&post(""));
         assert_eq!(one.len(), 1);
-        assert!(one[0].contains("mmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot"));
+        assert!(one[0].contains("mmmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot"));
         assert!(one[0].contains("Open on X"));
         let ordinary = render_text(&post("original post text"));
-        assert!(ordinary[0].contains("original post text\n\nmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot"));
+        assert!(ordinary[0].contains("original post text\n\nmmmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot"));
         let original_friend = render_text(&post("this original (friend) text"));
         assert!(original_friend[0].contains("this original (friend) text"));
     }
