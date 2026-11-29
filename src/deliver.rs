@@ -21,7 +21,6 @@ use tracing::warn;
 const CAPTION_MAX: usize = 1000;
 /// Follow-up / text-only message chunk (escaped characters). Telegram's hard limit is 4096.
 const TEXT_CHUNK: usize = 3000;
-const EXTRA_POST_TEXT_HTML: &str = "mmmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot";
 /// Per-image download cap (an album holds up to 10 temp files at once).
 const PHOTO_DL_MAX: u64 = 25 * 1024 * 1024;
 
@@ -101,52 +100,30 @@ fn footer(p: &Post) -> String {
     format!("❤️ {}  |  <a href=\"{}\">Open on X</a>", p.likes, p.url().replace('"', "%22"))
 }
 
-/// Adds the fixed HTML-formatted line after the original post text without altering it.
-fn post_body_html(text: &str) -> String {
-    let text = text.trim();
-    if text.is_empty() {
-        EXTRA_POST_TEXT_HTML.to_string()
-    } else {
-        format!("{}\n\n{EXTRA_POST_TEXT_HTML}", esc(text))
-    }
-}
-
-/// Text follow-ups keep the original post escaped and place the fixed line on the final chunk.
-fn post_followups_html(text: &str) -> Vec<String> {
-    let extra_len = EXTRA_POST_TEXT_HTML.chars().count() + 2;
-    let mut pieces = split_text(text, TEXT_CHUNK.saturating_sub(extra_len));
-    if pieces.is_empty() {
-        return vec![EXTRA_POST_TEXT_HTML.to_string()];
-    }
-    let mut html: Vec<String> = pieces.drain(..).map(|piece| esc(&piece)).collect();
-    if let Some(last) = html.last_mut() {
-        last.push_str("\n\n");
-        last.push_str(EXTRA_POST_TEXT_HTML);
-    }
-    html
-}
-
 /// Caption for a post with media, plus follow-up messages carrying the full text when it won't fit.
 pub fn render_media(p: &Post) -> (String, Vec<String>) {
     let (h, f) = (header(p), footer(p));
-    let body = post_body_html(&p.text);
-    let all = format!("{h}\n\n{body}\n\n{f}");
+    let text = p.text.trim();
+    let all = if text.is_empty() { format!("{h}\n\n{f}") } else { format!("{h}\n\n{}\n\n{f}", esc(text)) };
     if all.chars().count() <= CAPTION_MAX {
         return (all, vec![]);
     }
-    (format!("{h}\n\n{f}"), post_followups_html(&p.text))
+    (format!("{h}\n\n{f}"), split_text(text, TEXT_CHUNK))
 }
 
 /// Messages for a text-only post: header on the first, footer on the last.
 pub fn render_text(p: &Post) -> Vec<String> {
     let (h, f) = (header(p), footer(p));
-    let pieces = post_followups_html(&p.text);
+    let pieces = split_text(&p.text, TEXT_CHUNK);
+    if pieces.is_empty() {
+        return vec![format!("{h}\n\n{f}")];
+    }
     let n = pieces.len();
     pieces
         .iter()
         .enumerate()
         .map(|(i, piece)| {
-            let mut s = piece.clone();
+            let mut s = esc(piece);
             if i == 0 {
                 s = format!("{h}\n\n{s}");
             }
@@ -480,14 +457,14 @@ mod tests {
     fn caption_fits_or_overflows_to_followups() {
         let (cap, follow) = render_media(&post("short & sweet"));
         assert!(follow.is_empty());
-        assert!(cap.contains("<b>NASA &lt;&amp;&gt;</b> (@nasa)") && cap.contains("short &amp; sweet\n\nmmmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot") && cap.contains("❤️ 12"));
+        assert!(cap.contains("<b>NASA &lt;&amp;&gt;</b> (@nasa)") && cap.contains("short &amp; sweet") && !cap.contains("mmmmsdd") && cap.contains("❤️ 12"));
         assert!(cap.ends_with("Open on X</a>"));
 
         let long = "word ".repeat(400);
         let (cap, follow) = render_media(&post(&long));
         assert!(cap.chars().count() <= CAPTION_MAX && !cap.contains("word"));
-        assert!(!follow.is_empty() && follow.iter().all(|f| f.chars().count() <= TEXT_CHUNK));
-        assert!(follow.last().unwrap().contains("<s>(friend)</s>chat bot"));
+        assert!(!follow.is_empty() && follow.iter().all(|f| esc(f).chars().count() <= TEXT_CHUNK));
+        assert!(follow.iter().all(|f| !f.contains("mmmmsdd")));
 
         let mut p = post("hi");
         p.reposter = Some("@bob".into());
@@ -503,10 +480,11 @@ mod tests {
         assert!(msgs.iter().all(|m| m.chars().count() <= 4096), "{:?}", msgs.iter().map(|m| m.chars().count()).collect::<Vec<_>>());
         let one = render_text(&post(""));
         assert_eq!(one.len(), 1);
-        assert!(one[0].contains("mmmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot"));
+        assert!(!one[0].contains("mmmmsdd"));
         assert!(one[0].contains("Open on X"));
         let ordinary = render_text(&post("original post text"));
-        assert!(ordinary[0].contains("original post text\n\nmmmmsdd is gay thief who did not have time for his <s>(friend)</s>chat bot"));
+        assert!(ordinary[0].contains("original post text"));
+        assert!(!ordinary[0].contains("mmmmsdd"));
         let original_friend = render_text(&post("this original (friend) text"));
         assert!(original_friend[0].contains("this original (friend) text"));
     }
